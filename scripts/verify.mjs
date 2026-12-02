@@ -246,6 +246,32 @@ check('math rendering', () => {
   return 'fractions, greek, script/blackboard, scripts, escaping';
 });
 
+check('table cells', () => {
+  const start = client.indexOf('/* @verify:table-begin */');
+  const end = client.indexOf('/* @verify:table-end */');
+  assert(start >= 0 && end > start, 'table section markers not found in client.js');
+  const factory = new Function(client.slice(start, end) + '\nreturn { splitTableCells };');
+  const { splitTableCells } = factory();
+
+  const plain = splitTableCells('| 层次 | 结论 |');
+  assert(plain.length === 2 && plain[0] === '层次' && plain[1] === '结论', 'plain row: ' + JSON.stringify(plain));
+
+  const bar = splitTableCells('| 非渐近 | $\\Pr\\{|X_n - F| > \\varepsilon\\} \\le 2e^{-2n\\varepsilon^2}$ | 说明 |');
+  assert(bar.length === 3, 'pipes inside math must not split cells, got: ' + JSON.stringify(bar));
+  assert(bar[1].indexOf('|X_n - F|') >= 0, 'absolute-value bars survive in the cell: ' + bar[1]);
+
+  const escaped = splitTableCells('| $a \\| b$ | c |');
+  assert(escaped.length === 2 && escaped[0] === '$a \\| b$', 'escaped pipe inside math: ' + JSON.stringify(escaped));
+
+  const codeSpan = splitTableCells('| `a|b` | c |');
+  assert(codeSpan.length === 2 && codeSpan[0] === '`a|b`', 'pipes inside code spans: ' + JSON.stringify(codeSpan));
+
+  const display = splitTableCells('| $$S = \\sum x_i$$ | ok |');
+  assert(display.length === 2, 'display math in a cell: ' + JSON.stringify(display));
+
+  return 'pipes inside math, escaped pipes, code spans';
+});
+
 /* ----------------------------------------------------------- host logic */
 
 console.log('\nhost logic');

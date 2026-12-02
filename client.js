@@ -2864,6 +2864,56 @@ window.__ModuleLoader__.load({
     }
     /* @verify:math-end */
 
+    /* @verify:table-begin */
+    /**
+     * Split one Markdown table row on unescaped pipes, keeping math and inline
+     * code in one piece: `|X_n - F|` inside `$…$` or a `` `a|b` `` span must not
+     * be torn into separate cells (that is what used to shred formulas).
+     */
+    function splitTableCells(row) {
+      const text = String(row == null ? '' : row).trim();
+      const cells = [];
+      let current = '';
+      let math = 0; // 0 = plain, 1 = inside $…$, 2 = inside $$…$$
+      let code = false;
+      for (let i = 0; i < text.length; i += 1) {
+        const ch = text[i];
+        if (ch === '\\' && i + 1 < text.length) {
+          current += ch + text[i + 1];
+          i += 1;
+          continue;
+        }
+        if (ch === '`') {
+          code = !code;
+          current += ch;
+          continue;
+        }
+        if (!code && ch === '$') {
+          if (text[i + 1] === '$') {
+            math = math === 2 ? 0 : math === 0 ? 2 : math;
+            current += '$$';
+            i += 1;
+            continue;
+          }
+          if (math === 0) math = 1;
+          else if (math === 1) math = 0;
+          current += ch;
+          continue;
+        }
+        if (!code && math === 0 && ch === '|') {
+          cells.push(current);
+          current = '';
+          continue;
+        }
+        current += ch;
+      }
+      cells.push(current);
+      if (cells.length > 1 && cells[0].trim() === '') cells.shift();
+      if (cells.length > 1 && cells[cells.length - 1].trim() === '') cells.pop();
+      return cells.map((cell) => cell.trim());
+    }
+    /* @verify:table-end */
+
     /* KaTeX lives in the bundle's vendor/ directory and is served over /assets/*. */
     let katexLoading = null;
 
@@ -3038,13 +3088,7 @@ window.__ModuleLoader__.load({
           /^\s*\|?[\s:|-]*-[\s:|-]*\|?\s*$/.test(lines[index + 1])
         ) {
           flushAll();
-          const cells = (row) =>
-            row
-              .trim()
-              .replace(/^\|/, '')
-              .replace(/\|$/, '')
-              .split('|')
-              .map((cell) => cell.trim());
+          const cells = (row) => splitTableCells(row);
           const head = cells(line);
           index += 2;
           const rows = [];
